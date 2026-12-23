@@ -2,6 +2,17 @@ import React, { useState } from 'react';
 import { downloadTextFile, exportBackupJson, parseBackupImport } from '../lib/storage.js';
 import { isAiConfigured, testAiConnection } from '../lib/ai.js';
 
+const THEME_OPTIONS = [
+  { id: 'dark', label: '🌑 Tối mặc định', swatch: 'linear-gradient(135deg, #131a2e, #ff6b35)' },
+  { id: 'light', label: '☀️ Sáng thanh lịch', swatch: 'linear-gradient(135deg, #fff9f5, #ea580c)' },
+  { id: 'system', label: '📱 Theo hệ thống', swatch: 'linear-gradient(135deg, #0f172a 50%, #f4f7ff 50%)' },
+  { id: 'hawaii', label: '🌺 Hawaii Biển Xanh', swatch: 'linear-gradient(135deg, #05262e, #22d3ee, #ff6b6b)' },
+  { id: 'sunset', label: '🌅 Hoàng Hôn Bali', swatch: 'linear-gradient(135deg, #1e0d29, #f43f5e, #ff8c42)' },
+  { id: 'aurora', label: '🌌 Cực Quang Bắc Âu', swatch: 'linear-gradient(135deg, #07191a, #8b5cf6, #10b981)' },
+  { id: 'sakura', label: '🌸 Sakura Kyoto', swatch: 'linear-gradient(135deg, #ffeaf1, #f472b6, #db2777)' },
+  { id: 'matcha', label: '🍵 Rừng Trúc Matcha', swatch: 'linear-gradient(135deg, #0f1f14, #84cc16, #facc15)' }
+];
+
 export default function SettingsView({
   state,
   onUpdateSettings,
@@ -62,18 +73,20 @@ export default function SettingsView({
       <div className="card">
         <h3 style={{ fontSize: 16, fontWeight: 900, margin: '0 0 10px' }}>Lịch học & Giao diện</h3>
 
-        <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <span>Giao diện</span>
-          <select
-            className="session-select"
-            value={s.theme}
-            onChange={(e) => onUpdateSettings({ theme: e.target.value })}
-          >
-            <option value="dark">Tối (mặc định)</option>
-            <option value="light">Sáng</option>
-            <option value="system">Theo hệ thống</option>
-          </select>
-        </label>
+        <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 8 }}>Màu nền & Chủ đề</div>
+        <div className="theme-grid">
+          {THEME_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`theme-chip ${s.theme === opt.id ? 'active' : ''}`}
+              onClick={() => onUpdateSettings({ theme: opt.id })}
+            >
+              <span className="theme-swatch" style={{ background: opt.swatch }} />
+              <span>{opt.label}</span>
+            </button>
+          ))}
+        </div>
 
         <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <span>Từ mới mỗi ngày</span>

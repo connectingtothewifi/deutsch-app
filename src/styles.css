@@ -103,6 +103,123 @@
     linear-gradient(180deg, #fff7ed 0%, #f4f7ff 100%);
 }
 
+/* 🌺 Hawaii — Biển xanh nhiệt đới & san hô */
+[data-theme="hawaii"] {
+  --bg: #05262e;
+  --bg-elevated: #08333d;
+  --surface: #0b3f4b;
+  --surface-hover: #104e5d;
+  --surface-sunk: #041d24;
+  --border: rgba(165, 243, 252, 0.16);
+  --border-strong: rgba(165, 243, 252, 0.30);
+  --text: #ecfeff;
+  --text-muted: #99dce8;
+  --text-inverse: #05262e;
+  --accent: #ff6b6b;
+  --accent-edge: #c93b3b;
+  --accent-soft: rgba(255, 107, 107, 0.22);
+  --pattern-color: rgba(34, 211, 238, 0.08);
+  --hero-grad: radial-gradient(110% 70% at 88% 0%, rgba(34, 211, 238, 0.28), transparent 56%),
+    radial-gradient(95% 65% at 5% 18%, rgba(255, 107, 107, 0.22), transparent 54%),
+    radial-gradient(80% 50% at 50% 100%, rgba(16, 185, 129, 0.16), transparent 60%),
+    linear-gradient(180deg, #07323d 0%, #05262e 100%);
+  --summary-grad: radial-gradient(100% 70% at 50% 0%, rgba(34, 211, 238, 0.30), transparent 60%),
+    radial-gradient(100% 70% at 10% 90%, rgba(255, 107, 107, 0.24), transparent 55%),
+    linear-gradient(180deg, #093c47 0%, #05262e 100%);
+}
+
+/* 🌅 Hoàng Hôn Bali — Tím mận & vàng cam rực rỡ */
+[data-theme="sunset"] {
+  --bg: #1e0d29;
+  --bg-elevated: #281236;
+  --surface: #331845;
+  --surface-hover: #402057;
+  --surface-sunk: #15081d;
+  --border: rgba(253, 186, 116, 0.16);
+  --border-strong: rgba(253, 186, 116, 0.30);
+  --text: #fff5f7;
+  --text-muted: #e3b8d1;
+  --text-inverse: #1e0d29;
+  --accent: #ff8c42;
+  --accent-edge: #c85a17;
+  --accent-soft: rgba(255, 140, 66, 0.22);
+  --pattern-color: rgba(251, 146, 60, 0.075);
+  --hero-grad: radial-gradient(120% 70% at 85% 0%, rgba(255, 140, 66, 0.30), transparent 55%),
+    radial-gradient(95% 65% at 0% 25%, rgba(244, 63, 94, 0.26), transparent 55%),
+    linear-gradient(180deg, #2b1138 0%, #1e0d29 100%);
+  --summary-grad: radial-gradient(100% 70% at 50% 0%, rgba(255, 140, 66, 0.34), transparent 60%),
+    linear-gradient(180deg, #321542 0%, #1e0d29 100%);
+}
+
+/* 🌌 Cực Quang Bắc Âu — Ngọc lục bảo & tím huyền ảo */
+[data-theme="aurora"] {
+  --bg: #07191a;
+  --bg-elevated: #0b2426;
+  --surface: #103033;
+  --surface-hover: #163f42;
+  --surface-sunk: #041112;
+  --border: rgba(110, 231, 183, 0.16);
+  --border-strong: rgba(110, 231, 183, 0.30);
+  --text: #f0fdf9;
+  --text-muted: #99d6c8;
+  --text-inverse: #07191a;
+  --accent: #10b981;
+  --accent-edge: #047857;
+  --accent-soft: rgba(16, 185, 129, 0.22);
+  --pattern-color: rgba(52, 211, 153, 0.075);
+  --hero-grad: radial-gradient(120% 70% at 80% 0%, rgba(16, 185, 129, 0.28), transparent 55%),
+    radial-gradient(90% 60% at 10% 20%, rgba(139, 92, 246, 0.26), transparent 54%),
+    linear-gradient(180deg, #0b2528 0%, #07191a 100%);
+  --summary-grad: radial-gradient(100% 70% at 50% 0%, rgba(16, 185, 129, 0.30), transparent 60%),
+    linear-gradient(180deg, #0e2e30 0%, #07191a 100%);
+}
+
+/* 🌸 Sakura Kyoto — Phấn hồng nhẹ nhàng, tương phản cao */
+[data-theme="sakura"] {
+  --bg: #fff2f6;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #ffe8f0;
+  --surface-sunk: #fde4ec;
+  --border: rgba(157, 23, 77, 0.14);
+  --border-strong: rgba(157, 23, 77, 0.26);
+  --text: #2b1020;
+  --text-muted: #70415b;
+  --text-inverse: #ffffff;
+  --accent: #db2777;
+  --accent-edge: #9d174d;
+  --accent-soft: rgba(219, 39, 119, 0.14);
+  --pattern-color: rgba(219, 39, 119, 0.07);
+  --hero-grad: radial-gradient(115% 70% at 85% 0%, rgba(244, 114, 182, 0.26), transparent 56%),
+    radial-gradient(90% 60% at 5% 20%, rgba(251, 146, 60, 0.16), transparent 54%),
+    linear-gradient(180deg, #ffeaf1 0%, #fff2f6 100%);
+  --summary-grad: radial-gradient(100% 70% at 50% 0%, rgba(244, 114, 182, 0.30), transparent 60%),
+    linear-gradient(180deg, #ffe4ee 0%, #fff2f6 100%);
+}
+
+/* 🍵 Matcha Rừng Trúc — Xanh rêu dịu mắt & vàng nắng */
+[data-theme="matcha"] {
+  --bg: #0f1f14;
+  --bg-elevated: #152b1c;
+  --surface: #1b3623;
+  --surface-hover: #23452d;
+  --surface-sunk: #0a150e;
+  --border: rgba(163, 230, 53, 0.16);
+  --border-strong: rgba(163, 230, 53, 0.30);
+  --text: #f2fbf4;
+  --text-muted: #a6cfb0;
+  --text-inverse: #0f1f14;
+  --accent: #84cc16;
+  --accent-edge: #4d7c0f;
+  --accent-soft: rgba(132, 204, 22, 0.22);
+  --pattern-color: rgba(163, 230, 53, 0.07);
+  --hero-grad: radial-gradient(120% 70% at 85% 0%, rgba(132, 204, 22, 0.24), transparent 55%),
+    radial-gradient(90% 60% at 0% 20%, rgba(250, 204, 21, 0.16), transparent 52%),
+    linear-gradient(180deg, #152c1c 0%, #0f1f14 100%);
+  --summary-grad: radial-gradient(100% 70% at 50% 0%, rgba(132, 204, 22, 0.28), transparent 60%),
+    linear-gradient(180deg, #193421 0%, #0f1f14 100%);
+}
+
 :root {
   --font: 'Nunito', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --radius-card: 24px;
@@ -1201,6 +1318,47 @@ input[type="file"]::file-selector-button {
 
 .topic-strip::-webkit-scrollbar {
   display: none;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.theme-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: var(--surface-sunk);
+  color: var(--text);
+  font-weight: 800;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms var(--spring), border-color 140ms ease;
+}
+
+.theme-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.theme-chip:active {
+  transform: scale(0.97);
+}
+
+.theme-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.4);
 }
 
 /* =========================================================================

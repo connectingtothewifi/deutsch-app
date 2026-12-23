@@ -268,7 +268,7 @@ export default function App() {
   const inSession = activeMode !== null;
 
   return (
-    <div className={`app-shell ${!inSession && tab === 'home' ? 'bg-home' : ''}`}>
+    <div className={`app-shell ${!inSession ? 'bg-home' : ''}`}>
       {!inSession && tab === 'home' && <HomeStaticPattern />}
 
       {/* Desktop Sidebar Navigation (shown on >= 900px via CSS) */}
