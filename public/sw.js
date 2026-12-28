@@ -1,5 +1,5 @@
-const CACHE_NAME = 'wortschatz-v3';
-const PRECACHE = ['./', './index.html', './manifest.json', './icon.svg', './dictionary-10k.json'];
+const CACHE_NAME = 'wortschatz-v4';
+const PRECACHE = ['./', './index.html', './manifest.json', './icon.svg', './dictionary-50k.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

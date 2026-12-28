@@ -190,7 +190,11 @@ export default function App() {
         example_perfekt_vi: item.example_perfekt_vi || '',
         uncertain: [],
         verified: true,
-        mnemonic: ''
+        mnemonic: item.mnemonic || '',
+        usage_note: item.usage_note || '',
+        gender_reason: item.gender_reason || '',
+        common_mistake: item.common_mistake || '',
+        collocations: item.collocations || []
       };
       const facets = getValidFacetsForSense(newSense, newWord.pos);
       const newCardStates = facets.map((facet) => ({
@@ -510,6 +514,7 @@ export default function App() {
                 decks: prev.decks.map((d) => (d.id === id ? { ...d, name } : d))
               }))
             }
+            onOpenSettings={() => setTab('settings')}
             onDeleteDeck={(id) =>
               updateState((prev) => ({
                 ...prev,
@@ -535,6 +540,17 @@ export default function App() {
               updateState((prev) => ({
                 ...prev,
                 senses: prev.senses.map((s) => (s.id === senseId ? { ...s, verified: true, uncertain: [] } : s))
+              }))
+            }
+            onQuickSaveAiKey={(apiKey) =>
+              updateState((prev) => ({
+                ...prev,
+                settings: {
+                  ...prev.settings,
+                  ai_provider: 'gemini',
+                  ai_api_key: apiKey,
+                  ai_model: 'gemini-2.0-flash'
+                }
               }))
             }
           />

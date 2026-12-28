@@ -124,8 +124,8 @@ export default function StoryView({ state, onAddDailyWord, onExit }) {
         <div style={{ marginBottom: 8 }}>
           <span className={story.source === 'ai' ? 'badge-info' : 'badge-warn'}>
             {story.source === 'ai'
-              ? '✨ Sáng tác tự động bởi AI'
-              : 'Mẫu offline — nhập API key trong Cài đặt để AI sáng tác truyện mới hoàn toàn'}
+              ? 'Truyện do AI viết'
+              : (story.warning || 'Mẫu offline — cần API key để AI viết truyện')}
           </span>
         </div>
         <h3 style={{ fontSize: 20, fontWeight: 900, margin: '0 0 2px', color: 'var(--mode-story)' }}>
@@ -176,6 +176,7 @@ export default function StoryView({ state, onAddDailyWord, onExit }) {
                 <AnalysisCard
                   word={{ lemma: inspected.data.lemma, pos: inspected.data.pos, ipa: inspected.data.ipa, stress: inspected.data.stress }}
                   sense={{ ...inspected.data, id: `story-${inspected.data.lemma}`, verified: true }}
+                  settings={state.settings}
                 />
                 <button
                   type="button"
@@ -190,7 +191,7 @@ export default function StoryView({ state, onAddDailyWord, onExit }) {
                 </button>
               </>
             ) : (
-              <AnalysisCard word={inspected.word} sense={inspected.sense} />
+              <AnalysisCard word={inspected.word} sense={inspected.sense} settings={state.settings} />
             )}
           </div>
         </div>

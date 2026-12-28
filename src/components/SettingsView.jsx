@@ -258,7 +258,7 @@ export default function SettingsView({
           </span>
         </div>
         <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 0 }}>
-          Vì app chạy độc lập không qua server Base44, hãy chọn nhà cung cấp AI và dán API key (lưu cục bộ trên máy này, hoặc đặt <code>VITE_GEMINI_API_KEY</code> trong file <code>.env</code>). Có thể lấy Gemini key miễn phí tại <strong>aistudio.google.com</strong> hoặc chạy <strong>Ollama</strong> cục bộ miễn phí!
+          Phân tích từ, từ mới mỗi ngày, truyện, mẹo nhớ và giải thích câu sai đều gọi AI thật. Key lưu trên máy này, hoặc đặt <code>VITE_GEMINI_API_KEY</code> / <code>VITE_XAI_API_KEY</code> / <code>VITE_OPENAI_API_KEY</code> trong <code>.env</code>.
         </p>
 
         <select
@@ -267,17 +267,20 @@ export default function SettingsView({
           value={s.ai_provider || 'none'}
           onChange={(e) => {
             const p = e.target.value;
-            onUpdateSettings({
-              ai_provider: p,
-              ai_model: p === 'gemini' ? 'gemini-2.0-flash' : p === 'openai' ? 'gpt-4o-mini' : '',
-              ai_base_url: p === 'openai' ? (s.ai_base_url || 'https://api.openai.com/v1') : s.ai_base_url
-            });
+            const presets = {
+              gemini: { ai_model: 'gemini-2.5-flash', ai_analysis_model: 'gemini-2.5-pro', ai_base_url: '' },
+              grok: { ai_model: 'grok-3', ai_analysis_model: 'grok-4', ai_base_url: 'https://api.x.ai/v1' },
+              openai: { ai_model: 'gpt-4o-mini', ai_analysis_model: 'gpt-4o', ai_base_url: s.ai_base_url || 'https://api.openai.com/v1' },
+              none: { ai_model: '', ai_analysis_model: '', ai_base_url: '' }
+            };
+            onUpdateSettings({ ai_provider: p, ...(presets[p] || presets.none) });
             setAiStatus('');
           }}
         >
-          <option value="none">Offline + Dịch online miễn phí (không cần key)</option>
-          <option value="gemini">Google Gemini API (khuyên dùng, có gói miễn phí)</option>
-          <option value="openai">OpenAI / Groq / OpenRouter / Ollama cục bộ</option>
+          <option value="none">Chưa bật AI</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="grok">xAI Grok</option>
+          <option value="openai">OpenAI / Groq / OpenRouter / Ollama</option>
         </select>
 
         {s.ai_provider === 'gemini' && (
@@ -290,14 +293,51 @@ export default function SettingsView({
               value={s.ai_api_key || ''}
               onChange={(e) => onUpdateSettings({ ai_api_key: e.target.value })}
             />
+            <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model thường (truyện, mẹo nhớ, gợi ý)</label>
             <select
               className="session-select"
-              value={s.ai_model || 'gemini-2.0-flash'}
+              value={s.ai_model || 'gemini-2.5-flash'}
               onChange={(e) => onUpdateSettings({ ai_model: e.target.value })}
             >
-              <option value="gemini-2.0-flash">gemini-2.0-flash (nhanh, miễn phí)</option>
-              <option value="gemini-2.5-flash">gemini-2.5-flash (thông minh hơn)</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
             </select>
+            <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model phân tích từ</label>
+            <select
+              className="session-select"
+              value={s.ai_analysis_model || 'gemini-2.5-pro'}
+              onChange={(e) => onUpdateSettings({ ai_analysis_model: e.target.value })}
+            >
+              <option value="gemini-2.5-pro">gemini-2.5-pro (phân tích xịn)</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash (nhanh hơn)</option>
+            </select>
+          </div>
+        )}
+
+        {s.ai_provider === 'grok' && (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <input
+              className="text-input"
+              type="password"
+              style={{ minHeight: 44, fontSize: 14 }}
+              placeholder="Dán xAI API key..."
+              value={s.ai_api_key || ''}
+              onChange={(e) => onUpdateSettings({ ai_api_key: e.target.value })}
+            />
+            <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model thường</label>
+            <input
+              className="text-input"
+              style={{ minHeight: 44, fontSize: 14 }}
+              value={s.ai_model || 'grok-3'}
+              onChange={(e) => onUpdateSettings({ ai_model: e.target.value })}
+            />
+            <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model phân tích từ</label>
+            <input
+              className="text-input"
+              style={{ minHeight: 44, fontSize: 14 }}
+              value={s.ai_analysis_model || 'grok-4'}
+              onChange={(e) => onUpdateSettings({ ai_analysis_model: e.target.value })}
+            />
           </div>
         )}
 
@@ -310,12 +350,21 @@ export default function SettingsView({
               value={s.ai_base_url || 'https://api.openai.com/v1'}
               onChange={(e) => onUpdateSettings({ ai_base_url: e.target.value })}
             />
+            <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model thường</label>
             <input
               className="text-input"
               style={{ minHeight: 44, fontSize: 14 }}
-              placeholder="Tên model (vd: gpt-4o-mini, llama3.2)"
+              placeholder="gpt-4o-mini, llama3.2..."
               value={s.ai_model || 'gpt-4o-mini'}
               onChange={(e) => onUpdateSettings({ ai_model: e.target.value })}
+            />
+            <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model phân tích từ</label>
+            <input
+              className="text-input"
+              style={{ minHeight: 44, fontSize: 14 }}
+              placeholder="gpt-4o"
+              value={s.ai_analysis_model || 'gpt-4o'}
+              onChange={(e) => onUpdateSettings({ ai_analysis_model: e.target.value })}
             />
             <input
               className="text-input"
@@ -339,7 +388,7 @@ export default function SettingsView({
               setAiStatus('');
               try {
                 const res = await testAiConnection(s);
-                setAiStatus(`✓ Kết nối AI thành công! ${res?.message || ''}`);
+                setAiStatus(`✓ Kết nối AI thành công (${res?.model || 'model phân tích'}). ${res?.message || ''}`);
               } catch (err) {
                 setAiStatus(`✕ ${err.message}`);
               } finally {

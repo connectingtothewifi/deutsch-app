@@ -7,8 +7,17 @@ import { isAiConfigured } from '../lib/ai.js';
 
 const PAGE_SIZE = 40;
 const AI_CACHE_KEY = 'wortschatz_dict_ai_cache_v1';
+const LEVEL_OPTIONS = ['Tất cả', 'A1', 'A2', 'B1', 'B2', 'C1'];
 
-let cached10k = null;
+let cached50k = null;
+
+function rankToLevel(rank) {
+  if (rank <= 1000) return 'A1';
+  if (rank <= 2500) return 'A2';
+  if (rank <= 6000) return 'B1';
+  if (rank <= 15000) return 'B2';
+  return 'C1';
+}
 
 function loadAiCache() {
   try {
@@ -29,9 +38,10 @@ function saveAiCache(cacheObj) {
 export default function DictionaryView({ state, onAddWordEntry, onSaveImportedItems }) {
   const [query, setQuery] = useState('');
   const [topic, setTopic] = useState('Tất cả');
+  const [levelFilter, setLevelFilter] = useState('Tất cả');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [extraWords, setExtraWords] = useState(cached10k || []);
-  const [loading10k, setLoading10k] = useState(!cached10k);
+  const [extraWords, setExtraWords] = useState(cached50k || []);
+  const [loadingDict, setLoadingDict] = useState(!cached50k);
   const [aiCache, setAiCache] = useState(() => loadAiCache());
 
   const [inspected, setInspected] = useState(null);
@@ -40,18 +50,18 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
   const [statusMsg, setStatusMsg] = useState('');
 
   useEffect(() => {
-    if (cached10k) return;
+    if (cached50k) return;
     let active = true;
-    fetch('./dictionary-10k.json')
+    fetch('./dictionary-50k.json')
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (!active || !Array.isArray(data)) return;
-        cached10k = data;
+        cached50k = data;
         setExtraWords(data);
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setLoading10k(false);
+        if (active) setLoadingDict(false);
       });
     return () => { active = false; };
   }, []);
@@ -98,7 +108,7 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
           example_perfekt_de: s.example_perfekt_de || '',
           example_perfekt_vi: s.example_perfekt_vi || '',
           topic: `AI đã phân tích (#${item.r})`,
-          level: item.r <= 1000 ? 'A1' : item.r <= 2500 ? 'A2' : 'B1+',
+          level: rankToLevel(item.r),
           isCurated: true,
           isAiAnalyzed: true
         });
@@ -107,8 +117,8 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
           lemma: item.l,
           cleanLemma: item.l,
           pos: item.p || 'other',
-          topic: 'Từ điển mở rộng (10k)',
-          level: item.r <= 1000 ? 'A1' : item.r <= 2500 ? 'A2' : 'B1+',
+          topic: 'Kho từ A1–C1',
+          level: rankToLevel(item.r),
           rank: item.r,
           meaning_vi: [],
           isCurated: false
@@ -122,9 +132,8 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allEntries.filter((entry) => {
-      if (topic !== 'Tất cả') {
-        if (entry.topic !== topic) return false;
-      }
+      if (topic !== 'Tất cả' && entry.topic !== topic) return false;
+      if (levelFilter !== 'Tất cả' && entry.level !== levelFilter) return false;
       if (!q) return true;
       return (
         entry.cleanLemma.toLowerCase().includes(q) ||
@@ -132,7 +141,7 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
         (entry.topic || '').toLowerCase().includes(q)
       );
     });
-  }, [allEntries, query, topic]);
+  }, [allEntries, query, topic, levelFilter]);
 
   const shown = filtered.slice(0, visibleCount);
 
@@ -172,12 +181,12 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 900, margin: 0 }}>Từ điển Đức–Việt</h2>
           <div style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 700 }}>
-            {loading10k
-              ? 'Đang nạp kho 10.000 từ...'
-              : `${allEntries.length.toLocaleString('vi-VN')} từ tiếng Đức offline · có AI phân tích từng từ`}
+            {loadingDict
+              ? 'Đang nạp kho từ điển A1–C1...'
+              : `${allEntries.length.toLocaleString('vi-VN')} từ tiếng Đức (A1–C1) · tra cứu offline, phân tích bằng AI`}
           </div>
         </div>
-        <span className="badge-info">10k Offline</span>
+        <span className="badge-info">A1–C1 · 50k</span>
       </div>
 
       {/* Search bar + AI Analyze button */}
@@ -192,7 +201,7 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
             setAiResult(null);
             setStatusMsg('');
           }}
-          placeholder="Tra trong 10.000 từ (Đức hoặc Việt)..."
+          placeholder="Tra trong ~50.000 từ A1–C1 (Đức hoặc Việt)..."
         />
         {query.trim() && (
           <button
@@ -205,6 +214,21 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
             {analyzingWord === query.trim() ? 'Đang phân tích...' : '✨ AI Phân tích'}
           </button>
         )}
+      </div>
+
+      {/* Level Filter Chips (A1 - C1) */}
+      <div className="topic-strip" role="tablist" aria-label="Lọc theo trình độ">
+        {LEVEL_OPTIONS.map((lvl) => (
+          <button
+            key={lvl}
+            type="button"
+            className={`toggle-chip ${levelFilter === lvl ? 'active' : ''}`}
+            style={{ flexShrink: 0 }}
+            onClick={() => { setLevelFilter(lvl); setVisibleCount(PAGE_SIZE); }}
+          >
+            {lvl === 'Tất cả' ? 'Mọi trình độ' : lvl}
+          </button>
+        ))}
       </div>
 
       {/* Topic Filter Chips */}
@@ -231,7 +255,7 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
         <div className="card" style={{ borderColor: 'var(--accent)', marginBottom: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
             <span className="badge-info">
-              {isAiConfigured(state.settings) ? '✨ Phân tích bởi AI' : '✨ Phân tích tự động'}
+              {aiResult.source === 'ai' ? 'Phân tích bằng AI' : 'Kết quả phân tích'}
             </span>
             <div style={{ display: 'flex', gap: 6 }}>
               <button
@@ -251,7 +275,7 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
             </div>
           </div>
           <AnalysisCard
-            word={{ lemma: aiResult.lemma, pos: aiResult.pos, ipa: aiResult.ipa, stress: aiResult.stress }}
+            word={{ lemma: aiResult.lemma, pos: aiResult.pos, ipa: aiResult.ipa, stress: aiResult.stress, level: aiResult.level }}
             sense={{ ...aiResult.senses[0], id: `ai-${aiResult.lemma}`, verified: false }}
           />
         </div>
@@ -395,6 +419,7 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
             <AnalysisCard
               word={{ lemma: inspected.lemma, pos: inspected.pos, ipa: inspected.ipa, stress: inspected.stress }}
               sense={{ ...inspected, id: `dict-${inspected.lemma}`, verified: true }}
+              settings={state.settings}
             />
             {!existingLemmas.has(inspected.lemma.toLowerCase()) && (
               <button

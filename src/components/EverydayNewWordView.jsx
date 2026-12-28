@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { IconBack, Mascot } from './Icons.jsx';
 import TtsButton from './TtsButton.jsx';
 import AnalysisCard, { getGenderClass, getGenderTextClass } from './AnalysisCard.jsx';
@@ -6,6 +6,9 @@ import SessionSummary from './SessionSummary.jsx';
 import { EVERYDAY_NEW_WORD_BANK } from '../data/seedData.js';
 import { generateDailyWordsAI } from '../lib/analyzer.js';
 import { isAiConfigured } from '../lib/ai.js';
+
+let dailyAiPromise = null;
+let dailyAiPromiseKey = '';
 
 export default function EverydayNewWordView({ state, onAddDailyWord, onExit }) {
   const [dailyList, setDailyList] = useState(() => {
@@ -18,6 +21,53 @@ export default function EverydayNewWordView({ state, onAddDailyWord, onExit }) {
   const [generating, setGenerating] = useState(false);
   const [aiError, setAiError] = useState('');
   const aiReady = isAiConfigured(state.settings);
+
+  useEffect(() => {
+    if (!aiReady) return undefined;
+    const day = new Date().toISOString().slice(0, 10);
+    const cacheKey = `wortschatz_ai_daily_${day}`;
+    try {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+      if (Array.isArray(cached) && cached.length) {
+        setDailyList(cached);
+        return undefined;
+      }
+    } catch {
+      // ignore broken cache
+    }
+    let cancelled = false;
+    setGenerating(true);
+    if (dailyAiPromiseKey !== cacheKey) {
+      dailyAiPromiseKey = cacheKey;
+      dailyAiPromise = generateDailyWordsAI({
+        existingLemmas: state.words.map((w) => w.lemma),
+        settings: state.settings,
+        count: 20
+      }).finally(() => {
+        if (dailyAiPromiseKey === cacheKey) {
+          dailyAiPromise = null;
+        }
+      });
+    }
+    dailyAiPromise
+      .then((fresh) => {
+        if (cancelled) return;
+        if (fresh?.length) {
+          setDailyList(fresh);
+          setIndex(0);
+          localStorage.setItem(cacheKey, JSON.stringify(fresh));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setAiError(err.message || 'Không tạo được bộ từ AI.');
+      })
+      .finally(() => {
+        if (!cancelled) setGenerating(false);
+      });
+    return () => { cancelled = true; };
+    // Only refresh the daily AI set when AI becomes available.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiReady]);
 
   const handleGenerateMore = async () => {
     setAiError('');
@@ -36,6 +86,8 @@ export default function EverydayNewWordView({ state, onAddDailyWord, onExit }) {
         setDailyList(fresh);
         setIndex(0);
         setFlipped(false);
+        const day = new Date().toISOString().slice(0, 10);
+        localStorage.setItem(`wortschatz_ai_daily_${day}`, JSON.stringify(fresh));
       } else {
         setAiError('AI không trả về từ mới nào. Hãy thử lại.');
       }
@@ -118,7 +170,9 @@ export default function EverydayNewWordView({ state, onAddDailyWord, onExit }) {
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <span className="badge-warn">✨ Từ mới mỗi ngày — tự động thêm vào bộ thẻ khi học</span>
+        <span className={dailyList[0]?.source === 'ai' ? 'badge-info' : 'badge-warn'}>
+          {dailyList[0]?.source === 'ai' ? '20 từ do AI soạn hôm nay' : 'Kho có sẵn — bật AI trong Cài đặt để soạn từ mới'}
+        </span>
         {aiReady && (
           <button
             type="button"
@@ -165,7 +219,7 @@ export default function EverydayNewWordView({ state, onAddDailyWord, onExit }) {
 
         {flipped && (
           <AnalysisCard
-            word={{ lemma: item.lemma, pos: item.pos, ipa: item.ipa, stress: item.stress }}
+            word={{ lemma: item.lemma, pos: item.pos, ipa: item.ipa, stress: item.stress, level: item.level }}
             sense={{ ...item, id: `daily-${item.lemma}`, verified: true }}
           />
         )}

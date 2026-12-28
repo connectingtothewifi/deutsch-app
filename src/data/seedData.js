@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS = {
   ai_provider: 'none',
   ai_api_key: '',
   ai_model: '',
+  ai_analysis_model: '',
   ai_base_url: ''
 };
 

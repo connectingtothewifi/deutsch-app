@@ -2,6 +2,10 @@ import { EVERYDAY_NEW_WORD_BANK } from '../data/seedData.js';
 import { shuffleArray } from './srs.js';
 import { callAiJson, isAiConfigured } from './ai.js';
 
+const STORY_SYSTEM = `You write short, logical German A1/A2 stories for Vietnamese learners.
+Every German sentence must be grammatical. Vietnamese lines are natural translations of that exact sentence.
+New words must be real, useful, and fully analyzed (correct gender, plural, IPA, verb forms). Return only JSON.`;
+
 /**
  * Generates a coherent, logical bilingual short story (German + Vietnamese line-by-line)
  * using the user's learned words AND highlighted new words.
@@ -61,7 +65,13 @@ Return ONLY valid JSON matching this schema:
   ]
 }`;
 
-      const aiStory = await callAiJson({ settings, prompt });
+      const aiStory = await callAiJson({
+        settings,
+        prompt,
+        systemPrompt: STORY_SYSTEM,
+        purpose: 'general',
+        temperature: 0.7
+      });
       if (aiStory && Array.isArray(aiStory.lines) && aiStory.lines.length >= 3) {
         const newWords = Array.isArray(aiStory.newWords) ? aiStory.newWords : [];
         const newMap = new Map(newWords.map((nw) => [String(nw.lemma || '').toLowerCase(), nw]));
@@ -84,12 +94,18 @@ Return ONLY valid JSON matching this schema:
           source: 'ai'
         };
       }
-    } catch {
-      // Fall back gracefully to offline story template
+    } catch (err) {
+      const offline = generateBilingualStoryOffline({ words, senses, cardStates });
+      offline.warning = err.message || 'AI không viết được truyện.';
+      return offline;
     }
   }
 
-  return generateBilingualStoryOffline({ words, senses, cardStates });
+  const offline = generateBilingualStoryOffline({ words, senses, cardStates });
+  if (!isAiConfigured(settings)) {
+    offline.warning = 'Chưa có API key — đây là mẫu offline, không phải truyện AI.';
+  }
+  return offline;
 }
 
 export function generateBilingualStoryOffline({ words, senses, cardStates }) {

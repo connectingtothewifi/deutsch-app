@@ -4,6 +4,7 @@ import TtsButton from './TtsButton.jsx';
 import AnalysisCard, { getGenderClass, getGenderTextClass } from './AnalysisCard.jsx';
 import SessionSummary from './SessionSummary.jsx';
 import { buildSessionQueue, checkSpelling, findEndingRule, shuffleArray } from '../lib/srs.js';
+import { explainMistake, isAiConfigured, suggestMnemonic } from '../lib/ai.js';
 
 const UMLAUTS = ['ä', 'ö', 'ü', 'ß'];
 
@@ -87,6 +88,8 @@ export default function StudySession({
   const [typedValue, setTypedValue] = useState('');
   const [selectedAux, setSelectedAux] = useState('');
   const [fillMode, setFillMode] = useState('type'); // 'type' | 'choose'
+  const [aiNote, setAiNote] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
   const [pluralMode, setPluralMode] = useState('choose'); // 'choose' | 'type'
   const [stats, setStats] = useState({ correct: 0, wrong: 0, streak: 0 });
   const cardStartRef = useRef(Date.now());
@@ -206,7 +209,48 @@ export default function StudySession({
     setSelectedChoice(null);
     setTypedValue('');
     setSelectedAux('');
+    setAiNote('');
+    setAiBusy(false);
     cardStartRef.current = Date.now();
+  };
+
+  const askAiExplain = async () => {
+    if (!isAiConfigured(state.settings)) {
+      setAiNote('Cần API key trong Cài đặt để AI giải thích câu này.');
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const text = await explainMistake({
+        settings: state.settings,
+        mode,
+        word: currentWord,
+        sense: currentSense,
+        userAnswer: typedValue || selectedChoice || selectedAux
+      });
+      setAiNote(text || 'AI không có giải thích.');
+    } catch (err) {
+      setAiNote(err.message || 'AI không giải thích được.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const askAiMnemonic = async () => {
+    if (!isAiConfigured(state.settings)) {
+      setAiNote('Cần API key trong Cài đặt để AI viết mẹo nhớ.');
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const text = await suggestMnemonic({ settings: state.settings, word: currentWord, sense: currentSense });
+      if (text) setTypedValue(text);
+      setAiNote(text ? '' : 'AI không viết được mẹo nhớ.');
+    } catch (err) {
+      setAiNote(err.message || 'AI không viết được mẹo nhớ.');
+    } finally {
+      setAiBusy(false);
+    }
   };
 
   const insertUmlaut = (ch) => {
@@ -739,6 +783,14 @@ export default function StudySession({
             <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
               <button
                 type="button"
+                className="btn-3d btn-secondary"
+                disabled={aiBusy}
+                onClick={askAiMnemonic}
+              >
+                {aiBusy ? 'AI đang viết...' : 'AI viết mẹo'}
+              </button>
+              <button
+                type="button"
                 className="btn-3d btn-primary btn-full"
                 onClick={() => {
                   onSaveMnemonic(currentSense.id, (typedValue || currentSense.mnemonic || '').trim());
@@ -749,6 +801,7 @@ export default function StudySession({
                 Lưu mẹo nhớ
               </button>
             </div>
+            {aiNote && <div className="analysis-section" style={{ marginTop: 10, fontSize: 14 }}>{aiNote}</div>}
           </div>
         )}
       </div>
@@ -763,7 +816,16 @@ export default function StudySession({
             endingRule={endingRule}
             isLeech={isLeech}
             onSaveMnemonic={onSaveMnemonic}
+            settings={state.settings}
           />
+          {!isCorrect && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" className="btn-3d btn-secondary btn-full" disabled={aiBusy} onClick={askAiExplain}>
+                {aiBusy ? 'AI đang giải thích...' : 'AI giải thích lỗi'}
+              </button>
+              {aiNote && <div className="analysis-section" style={{ marginTop: 8, fontSize: 14 }}>{aiNote}</div>}
+            </div>
+          )}
           <button
             type="button"
             className="btn-3d btn-primary btn-full"

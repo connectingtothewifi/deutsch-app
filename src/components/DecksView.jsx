@@ -15,7 +15,9 @@ export default function DecksView({
   onDeleteDeck,
   onDeleteWord,
   onSaveImportedItems,
-  onToggleSenseVerified
+  onToggleSenseVerified,
+  onOpenSettings,
+  onQuickSaveAiKey
 }) {
   const [selectedDeckId, setSelectedDeckId] = useState(null);
   const [newDeckName, setNewDeckName] = useState('');
@@ -31,6 +33,8 @@ export default function DecksView({
   const [importErrors, setImportErrors] = useState([]);
   const [reviewItems, setReviewItems] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [inlineKey, setInlineKey] = useState('');
+  const [analyzeProgress, setAnalyzeProgress] = useState('');
 
   const selectedDeck = state.decks.find((d) => d.id === selectedDeckId) || null;
 
@@ -74,11 +78,25 @@ export default function DecksView({
       if (res.items.length) setReviewItems(res.items);
       return;
     }
+    if (!isAiConfigured(state.settings)) {
+      setImportErrors([{ index: 0, message: 'Phân tích từ chỉ chạy bằng AI. Hãy nhập API key trong Cài đặt.' }]);
+      return;
+    }
     setAnalyzing(true);
-    const lines = trimmed.split(/\r?\n|,/);
-    const items = await analyzeRawWordList(lines, state.endingRules, state.settings);
-    setAnalyzing(false);
-    setReviewItems(items);
+    setAnalyzeProgress('Đang gửi cho model phân tích...');
+    try {
+      const lines = trimmed.split(/\r?\n|,/);
+      const items = await analyzeRawWordList(lines, state.endingRules, state.settings, ({ done, total }) => {
+        setAnalyzeProgress(`AI đang phân tích ${Math.min(done + 1, total)}/${total} từ`);
+      });
+      setReviewItems(items);
+      setShowImport(false);
+    } catch (err) {
+      setImportErrors([{ index: 0, message: err.message || 'AI không phân tích được danh sách này.' }]);
+    } finally {
+      setAnalyzing(false);
+      setAnalyzeProgress('');
+    }
   };
 
   const handleExportUnverified = () => {
@@ -157,6 +175,9 @@ export default function DecksView({
                 {item.senses.every((s) => s.verified) ? '✓ Đã xác minh' : 'Chưa xác minh'}
               </span>
             </div>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 6 }}>
+              {item.ipa} {item.stress ? `· ${item.stress}` : ''} {item.level ? `· ${item.level}` : ''} · AI
+            </div>
             {item.senses.map((s, sIdx) => (
               <div key={sIdx} className="analysis-section" style={{ marginTop: 8 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 8, marginBottom: 6 }}>
@@ -193,6 +214,23 @@ export default function DecksView({
                     onChange={(e) => updateReviewSense(idx, sIdx, 'plural', e.target.value)}
                     placeholder="Số nhiều (nếu có)..."
                   />
+                )}
+                {s.example_de && (
+                  <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>
+                    {s.example_de}
+                    {s.example_vi ? <div style={{ fontWeight: 600, color: 'var(--text-muted)' }}>{s.example_vi}</div> : null}
+                  </div>
+                )}
+                {item.pos === 'verb' && (s.partizip2 || s.aux) && (
+                  <div style={{ fontSize: 13, marginBottom: 4 }}>
+                    {s.praesens_er ? `er ${s.praesens_er} · ` : ''}{s.praeteritum || ''} · {s.aux} {s.partizip2}
+                  </div>
+                )}
+                {s.mnemonic && <div style={{ fontSize: 13, marginBottom: 4 }}>Mẹo: {s.mnemonic}</div>}
+                {s.usage_note && <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 4 }}>{s.usage_note}</div>}
+                {s.gender_reason && <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 4 }}>Giống: {s.gender_reason}</div>}
+                {!!s.uncertain?.length && (
+                  <div className="badge-warn" style={{ marginBottom: 6 }}>Cần kiểm tra: {s.uncertain.join(', ')}</div>
                 )}
                 <button
                   type="button"
@@ -305,10 +343,48 @@ export default function DecksView({
               <div style={{ marginBottom: 8 }}>
                 <span className={isAiConfigured(state.settings) ? 'badge-info' : 'badge-warn'}>
                   {isAiConfigured(state.settings)
-                    ? '✨ AI đã sẵn sàng — tự động phân tích đầy đủ (nghĩa, giống, IPA, trọng âm, chia động từ)'
-                    : 'Chưa cấu hình AI — dùng từ điển + dịch online (nhập API key ở Cài đặt để AI phân tích 100%)'}
+                    ? 'Phân tích bằng model mạnh: giống, số nhiều, IPA, trọng âm, chia động từ, ví dụ, mẹo nhớ'
+                    : 'Chưa có API key — phân tích từ không chạy từ điển giả lập nữa'}
                 </span>
               </div>
+              {importErrors.length > 0 && (
+                <div className="badge-warn" style={{ marginBottom: 8, whiteSpace: 'normal' }}>
+                  {importErrors.map((err) => err.message).join(' ')}
+                </div>
+              )}
+              {!isAiConfigured(state.settings) && (
+                <div style={{ display: 'grid', gap: 6, marginBottom: 10 }}>
+                  {onQuickSaveAiKey && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        type="password"
+                        className="text-input"
+                        style={{ minHeight: 40, fontSize: 13, padding: '6px 10px' }}
+                        value={inlineKey}
+                        onChange={(e) => setInlineKey(e.target.value)}
+                        placeholder="Dán nhanh Gemini API key (AIza...)..."
+                      />
+                      <button
+                        type="button"
+                        className="btn-3d btn-primary btn-sm"
+                        style={{ flexShrink: 0 }}
+                        onClick={() => {
+                          if (!inlineKey.trim()) return;
+                          onQuickSaveAiKey(inlineKey.trim());
+                          setInlineKey('');
+                        }}
+                      >
+                        Bật AI
+                      </button>
+                    </div>
+                  )}
+                  {onOpenSettings && (
+                    <button type="button" className="btn-3d btn-secondary btn-sm" onClick={onOpenSettings}>
+                      Mở Cài đặt AI chi tiết
+                    </button>
+                  )}
+                </div>
+              )}
               <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
                 Dán danh sách từ (mỗi dòng 1 từ) hoặc dán/tải file JSON đúng cấu trúc.
               </p>
@@ -330,7 +406,7 @@ export default function DecksView({
                   disabled={analyzing}
                   onClick={handleAnalyzeImport}
                 >
-                  {analyzing ? 'Đang phân tích...' : 'Phân tích & Kiểm tra'}
+                  {analyzing ? (analyzeProgress || 'AI đang phân tích...') : 'Phân tích bằng AI'}
                 </button>
               </div>
             </div>

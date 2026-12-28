@@ -1,6 +1,6 @@
 import { EVERYDAY_NEW_WORD_BANK } from '../data/seedData.js';
 import { findEndingRule } from './srs.js';
-import { callAiJson, isAiConfigured } from './ai.js';
+import { aiSetupMessage, callAiJson, isAiConfigured } from './ai.js';
 
 const LOCAL_DICT = new Map();
 EVERYDAY_NEW_WORD_BANK.forEach((entry) => {
@@ -147,7 +147,11 @@ export function parseVocabJsonImport(text) {
         example_perfekt_vi: s.example_perfekt_vi || '',
         uncertain: Array.isArray(s.uncertain) ? s.uncertain : [],
         verified: !!s.verified,
-        mnemonic: s.mnemonic || ''
+        mnemonic: s.mnemonic || '',
+        usage_note: s.usage_note || '',
+        gender_reason: s.gender_reason || '',
+        common_mistake: s.common_mistake || '',
+        collocations: Array.isArray(s.collocations) ? s.collocations.map(String).filter(Boolean) : []
       });
     }
 
@@ -158,6 +162,8 @@ export function parseVocabJsonImport(text) {
       pos,
       ipa: raw.ipa || '',
       stress: raw.stress || '',
+      level: raw.level || '',
+      source: 'ai',
       senses
     });
   });
@@ -165,14 +171,119 @@ export function parseVocabJsonImport(text) {
   return { items, errors };
 }
 
+const ANALYSIS_SYSTEM = `You are a careful German lexicographer (Duden/DWDS standard) writing dictionary entries for Vietnamese learners.
+Accuracy is mandatory:
+- Noun gender and plural must be the standard dictionary forms. Never guess a gender.
+- If a lemma has unrelated meanings or more than one gender (der See / die See, der Band / das Band), emit one sense per meaning.
+- IPA is standard German. Stress uses ˈ before the stressed syllable and hyphens between syllables (ˈAr-beit).
+- Verbs need the real er/sie/es Präsens, Präteritum, Partizip II, haben vs sein, and whether the verb is separable.
+- Vietnamese meanings should sound natural, not like a word-for-word gloss.
+- Examples must be short, grammatical, everyday German, and example_target must be the exact form used in example_de.
+- mnemonic, usage_note, gender_reason and common_mistake are written in Vietnamese.
+- If you are not sure about a field, leave it empty and put the field name in uncertain. Do not invent.
+Return only JSON.`;
+
+const ANALYSIS_SCHEMA = `{
+  "words": [
+    {
+      "lemma": "nouns capitalized, NO article inside lemma",
+      "pos": "noun|verb|adj|adv|other",
+      "level": "A1|A2|B1|B2|C1",
+      "ipa": "/ˈaʁbaɪ̯t/",
+      "stress": "ˈAr-beit",
+      "senses": [
+        {
+          "article": "der|die|das or empty",
+          "plural": "plural without article, or empty",
+          "plural_only": false,
+          "singular_only": false,
+          "meaning_vi": ["nghĩa tiếng Việt"],
+          "example_de": "câu A1/A2 đúng ngữ pháp",
+          "example_target": "đúng dạng từ xuất hiện trong example_de",
+          "example_vi": "dịch tự nhiên",
+          "related_verb_lemma": "",
+          "related_verb_meaning_vi": "",
+          "related_verb_example_de": "",
+          "related_verb_example_vi": "",
+          "praesens_er": "",
+          "praeteritum": "",
+          "partizip2": "",
+          "aux": "haben|sein or empty",
+          "separable": false,
+          "example_perfekt_de": "",
+          "example_perfekt_vi": "",
+          "mnemonic": "1-2 câu mẹo nhớ tiếng Việt",
+          "usage_note": "1 câu tiếng Việt: giới từ, cách, sắc thái",
+          "gender_reason": "vì sao giống này, hoặc quy tắc đuôi, hoặc để trống",
+          "common_mistake": "lỗi người Việt hay mắc, hoặc để trống",
+          "collocations": ["cụm hay gặp"],
+          "uncertain": [],
+          "verified": false
+        }
+      ]
+    }
+  ]
+}`;
+
+function entryNeedsRepair(item) {
+  if (!item?.lemma || !item.senses?.length) return true;
+  if (!item.ipa || !item.stress) return true;
+  return item.senses.some((s) => {
+    if (!s.meaning_vi?.length || !s.example_de || !s.example_vi) return true;
+    if (item.pos === 'noun' && !s.plural_only && !s.article) return true;
+    if (item.pos === 'verb' && (!s.praesens_er || !s.partizip2 || !s.aux)) return true;
+    return false;
+  });
+}
+
+function crossCheckWithLocal(item, endingRules) {
+  const hit = LOCAL_DICT.get(String(item.lemma || '').toLowerCase());
+  item.senses = item.senses.map((sense) => {
+    const uncertain = new Set(sense.uncertain || []);
+    if (hit) {
+      if (hit.pos && item.pos && hit.pos !== item.pos) uncertain.add('pos');
+      if (hit.article && sense.article && hit.article !== sense.article) uncertain.add('article');
+      if (hit.plural && sense.plural && hit.plural.toLowerCase() !== sense.plural.toLowerCase()) uncertain.add('plural');
+      if (hit.aux && sense.aux && hit.aux !== sense.aux) uncertain.add('aux');
+    }
+    if (item.pos === 'noun' && sense.article) {
+      const rule = findEndingRule(item.lemma, endingRules);
+      if (rule && rule.article !== sense.article) uncertain.add('article');
+    }
+    return { ...sense, uncertain: [...uncertain], verified: false };
+  });
+  item.source = 'ai';
+  return item;
+}
+
+async function analyzeBatchWithAi(batch, settings) {
+  const prompt = `Analyze these German headwords for a Vietnamese learner. One object per headword. Multiple senses when gender or meaning really splits.
+Schema:
+${ANALYSIS_SCHEMA}
+Headwords: ${batch.join(' | ')}`;
+  const aiData = await callAiJson({
+    settings,
+    prompt,
+    systemPrompt: ANALYSIS_SYSTEM,
+    purpose: 'analysis',
+    temperature: 0.15
+  });
+  const parsed = parseVocabJsonImport(aiData);
+  if (!parsed.items.length) {
+    throw new Error(parsed.errors[0]?.message || 'AI trả về danh sách từ rỗng.');
+  }
+  return parsed.items;
+}
+
 /**
- * Analyze a raw word list in batches of ~20.
- * - If AI is configured (Gemini / OpenAI / Ollama / .env VITE_GEMINI_API_KEY):
- *   calls AI automatically and fills ALL fields including word stress!
- * - Otherwise: uses local dictionary + free no-key MyMemory translation fallback.
- * Always sets verified = false and marks unsure fields in uncertain.
+ * Analyze a raw word list with the strong analysis model.
+ * Does not substitute a dictionary or machine translation when AI is missing or fails.
  */
-export async function analyzeRawWordList(rawLines, endingRules, settings = {}) {
+export async function analyzeRawWordList(rawLines, endingRules, settings = {}, onProgress) {
+  if (!isAiConfigured(settings)) {
+    throw new Error(aiSetupMessage());
+  }
+
   const cleaned = rawLines
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
@@ -186,74 +297,44 @@ export async function analyzeRawWordList(rawLines, endingRules, settings = {}) {
       unique.push(line);
     }
   }
-
-  if (isAiConfigured(settings)) {
-    const results = [];
-    const batchSize = 20;
-    for (let i = 0; i < unique.length; i += batchSize) {
-      const batch = unique.slice(i, i + batchSize);
-      const prompt = `Analyze these German words for a Vietnamese A1 learner.
-Return ONLY a JSON array matching this exact schema:
-[
-  {
-    "lemma": "string (nouns capitalized, NO article in lemma)",
-    "pos": "noun|verb|adj|adv|other",
-    "ipa": "standard German IPA like /ˈaʁbaɪ̯t/",
-    "stress": "syllables with primary stress marker like ˈAr-beit",
-    "senses": [
-      {
-        "article": "der|die|das or empty string",
-        "plural": "plural form without article or empty string",
-        "plural_only": false,
-        "singular_only": false,
-        "meaning_vi": ["Vietnamese meaning 1", "meaning 2"],
-        "example_de": "simple A1 German sentence",
-        "example_target": "exact word form appearing in example_de",
-        "example_vi": "Vietnamese translation of example_de",
-        "related_verb_lemma": "optional related verb for noun",
-        "related_verb_meaning_vi": "Vietnamese meaning of related verb",
-        "related_verb_example_de": "simple German sentence",
-        "related_verb_example_vi": "Vietnamese translation",
-        "praesens_er": "for verbs: er/sie/es form",
-        "praeteritum": "for verbs",
-        "partizip2": "for verbs",
-        "aux": "haben|sein or empty string",
-        "separable": false,
-        "example_perfekt_de": "for verbs: A1 Perfekt sentence",
-        "example_perfekt_vi": "Vietnamese translation",
-        "uncertain": ["list field names you are unsure about"],
-        "verified": false
-      }
-    ]
-  }
-]
-Rules: do NOT invent unknown values (put field names in uncertain). If a word has multiple genders/meanings (like der See / die See), create multiple objects in senses. Words to analyze: ${batch.join(', ')}`;
-
-      try {
-        const aiData = await callAiJson({ settings, prompt });
-        const parsed = parseVocabJsonImport(aiData);
-        if (parsed.items.length) {
-          parsed.items.forEach((item) => {
-            item.senses = item.senses.map((s) => ({ ...s, verified: false }));
-            results.push(item);
-          });
-          continue;
-        }
-      } catch {
-        // Fall through cleanly to local + online lookup for this batch
-      }
-
-      for (const line of batch) {
-        results.push(await analyzeSingleWithFallback(line, endingRules));
-      }
-    }
-    return results;
-  }
+  if (!unique.length) return [];
 
   const results = [];
-  for (const line of unique) {
-    results.push(await analyzeSingleWithFallback(line, endingRules));
+  const batchSize = 5;
+  for (let i = 0; i < unique.length; i += batchSize) {
+    const batch = unique.slice(i, i + batchSize);
+    onProgress?.({ done: i, total: unique.length, label: batch[0] });
+
+    let items;
+    try {
+      items = await analyzeBatchWithAi(batch, settings);
+    } catch (batchErr) {
+      items = [];
+      for (const line of batch) {
+        try {
+          const single = await analyzeBatchWithAi([line], settings);
+          items.push(...single);
+        } catch (err) {
+          throw new Error(`Không phân tích được "${line}": ${err.message || batchErr.message}`);
+        }
+      }
+    }
+
+    for (const item of items) {
+      let next = item;
+      if (entryNeedsRepair(item)) {
+        try {
+          const repaired = await analyzeBatchWithAi([item.lemma || batch[0]], settings);
+          if (repaired[0] && !entryNeedsRepair(repaired[0])) next = repaired[0];
+        } catch {
+          // Keep the first AI result and let the learner verify empty fields.
+        }
+      }
+      results.push(crossCheckWithLocal(next, endingRules));
+    }
   }
+
+  onProgress?.({ done: unique.length, total: unique.length, label: '' });
   return results;
 }
 
@@ -262,36 +343,46 @@ Rules: do NOT invent unknown values (put field names in uncertain). If a word ha
  */
 export async function generateDailyWordsAI({ existingLemmas = [], settings = {}, count = 20 }) {
   if (!isAiConfigured(settings)) {
-    throw new Error('Cần cấu hình AI API key trong Cài đặt để tạo từ mới tự động.');
+    throw new Error(aiSetupMessage());
   }
   const excluded = existingLemmas.slice(0, 180).join(', ');
   const prompt = `Generate exactly ${count} useful everyday German A1/A2 vocabulary words for a Vietnamese learner.
-Do NOT include any of these already-added words: ${excluded || '(none)'}.
-Include a good mix of nouns (with gender & plural), verbs (with Perfekt forms), adjectives, and adverbs.
-Return ONLY a JSON array of objects with fields:
-{
-  "lemma": "string (capitalized if noun, NO article)",
+Do NOT include any of these already-known words: ${excluded || '(none)'}.
+Mix nouns (real gender and plural), verbs (real Perfekt), adjectives and adverbs. No duplicates.
+Return JSON: {"words":[{
+  "lemma": "capitalized if noun, NO article",
   "pos": "noun|verb|adj|adv",
+  "level": "A1|A2",
   "ipa": "/.../",
-  "stress": "syllables with ˈ stress mark",
+  "stress": "syllables with ˈ",
   "article": "der|die|das or empty",
   "plural": "plural without article or empty",
   "plural_only": false,
   "singular_only": false,
-  "meaning_vi": ["Vietnamese meaning"],
-  "example_de": "simple A1 German sentence",
-  "example_target": "exact word form inside example_de",
-  "example_vi": "Vietnamese translation",
+  "meaning_vi": ["nghĩa tiếng Việt"],
+  "example_de": "câu tiếng Đức đúng",
+  "example_target": "đúng dạng trong câu",
+  "example_vi": "dịch tiếng Việt",
   "praesens_er": "",
   "praeteritum": "",
   "partizip2": "",
   "aux": "haben|sein or empty",
   "separable": false,
   "example_perfekt_de": "",
-  "example_perfekt_vi": ""
-}`;
+  "example_perfekt_vi": "",
+  "mnemonic": "mẹo nhớ tiếng Việt",
+  "usage_note": "1 câu cách dùng",
+  "gender_reason": "",
+  "common_mistake": ""
+}]}`;
 
-  const data = await callAiJson({ settings, prompt });
+  const data = await callAiJson({
+    settings,
+    prompt,
+    systemPrompt: ANALYSIS_SYSTEM,
+    purpose: 'analysis',
+    temperature: 0.4
+  });
   const arr = Array.isArray(data) ? data : (data?.words || data?.items || []);
   const existingSet = new Set(existingLemmas.map((x) => x.toLowerCase()));
   return arr
@@ -315,7 +406,13 @@ Return ONLY a JSON array of objects with fields:
       aux: w.aux === 'haben' || w.aux === 'sein' ? w.aux : '',
       separable: !!w.separable,
       example_perfekt_de: w.example_perfekt_de || '',
-      example_perfekt_vi: w.example_perfekt_vi || ''
+      example_perfekt_vi: w.example_perfekt_vi || '',
+      mnemonic: w.mnemonic || '',
+      usage_note: w.usage_note || '',
+      gender_reason: w.gender_reason || '',
+      common_mistake: w.common_mistake || '',
+      level: w.level || 'A1',
+      source: 'ai'
     }));
 }
 

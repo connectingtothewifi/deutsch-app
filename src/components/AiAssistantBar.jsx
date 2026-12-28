@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { IconSparkle } from './Icons.jsx';
 import { analyzeRawWordList } from '../lib/analyzer.js';
-import { callAiJson, isAiConfigured } from '../lib/ai.js';
+import { aiSetupMessage, callAiJson, isAiConfigured } from '../lib/ai.js';
 
 export default function AiAssistantBar({
   state,
@@ -30,6 +30,10 @@ export default function AiAssistantBar({
     e.preventDefault();
     const lines = input.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
     if (!lines.length) return;
+    if (!aiReady) {
+      setFeedback(aiSetupMessage());
+      return;
+    }
 
     setBusy(true);
     setFeedback('');
@@ -60,7 +64,13 @@ export default function AiAssistantBar({
 Current stats: ${state.words.length} words, ${queueSummary.dueCount} due cards, ${queueSummary.newCount} new cards, ${queueSummary.leechCount} hard/leech cards.
 Recommend the single best mode from: flashcards, meaning, gender, typing, fill, plural, perfekt, matching, daily, everyday, story, mnemonic.
 Return JSON: {"mode": "mode_id", "title": "short Vietnamese title", "reason": "1-2 friendly Vietnamese sentences explaining why"}`;
-        const res = await callAiJson({ settings: state.settings, prompt });
+        const res = await callAiJson({
+          settings: state.settings,
+          prompt,
+          purpose: 'general',
+          temperature: 0.4,
+          systemPrompt: 'Bạn là giáo viên tiếng Đức. Chỉ trả JSON.'
+        });
         if (res?.mode && res?.reason) {
           setCoachTip(res);
           setCoachBusy(false);
