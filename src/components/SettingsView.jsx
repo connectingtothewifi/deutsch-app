@@ -268,7 +268,7 @@ export default function SettingsView({
           onChange={(e) => {
             const p = e.target.value;
             const presets = {
-              gemini: { ai_model: 'gemini-2.5-flash', ai_analysis_model: 'gemini-2.5-pro', ai_base_url: '' },
+              gemini: { ai_model: 'gemini-3.8-flash', ai_analysis_model: 'gemini-3.8-flash', ai_base_url: '' },
               grok: { ai_model: 'grok-3', ai_analysis_model: 'grok-4', ai_base_url: 'https://api.x.ai/v1' },
               openai: { ai_model: 'gpt-4o-mini', ai_analysis_model: 'gpt-4o', ai_base_url: s.ai_base_url || 'https://api.openai.com/v1' },
               none: { ai_model: '', ai_analysis_model: '', ai_base_url: '' }
@@ -296,20 +296,22 @@ export default function SettingsView({
             <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model thường (truyện, mẹo nhớ, gợi ý)</label>
             <select
               className="session-select"
-              value={s.ai_model || 'gemini-2.5-flash'}
+              value={s.ai_model || 'gemini-3.8-flash'}
               onChange={(e) => onUpdateSettings({ ai_model: e.target.value })}
             >
+              <option value="gemini-3.8-flash">gemini-3.8-flash (mới nhất, khuyên dùng)</option>
               <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
             </select>
             <label style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)' }}>Model phân tích từ</label>
             <select
               className="session-select"
-              value={s.ai_analysis_model || 'gemini-2.5-pro'}
+              value={s.ai_analysis_model || 'gemini-3.8-flash'}
               onChange={(e) => onUpdateSettings({ ai_analysis_model: e.target.value })}
             >
-              <option value="gemini-2.5-pro">gemini-2.5-pro (phân tích xịn)</option>
-              <option value="gemini-2.5-flash">gemini-2.5-flash (nhanh hơn)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (tự động dự phòng nếu 404)</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
             </select>
           </div>
         )}

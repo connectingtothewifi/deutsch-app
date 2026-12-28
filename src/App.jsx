@@ -549,7 +549,7 @@ export default function App() {
                   ...prev.settings,
                   ai_provider: 'gemini',
                   ai_api_key: apiKey,
-                  ai_model: 'gemini-2.0-flash'
+                  ai_model: 'gemini-2.5-flash'
                 }
               }))
             }
