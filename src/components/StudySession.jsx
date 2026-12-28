@@ -4,7 +4,35 @@ import TtsButton from './TtsButton.jsx';
 import AnalysisCard, { getGenderClass, getGenderTextClass } from './AnalysisCard.jsx';
 import SessionSummary from './SessionSummary.jsx';
 import { buildSessionQueue, checkSpelling, findEndingRule, shuffleArray } from '../lib/srs.js';
-import { explainMistake, isAiConfigured, suggestMnemonic } from '../lib/ai.js';
+import { callAiJson, explainMistake, isAiConfigured, suggestMnemonic } from '../lib/ai.js';
+
+function escapeRegex(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildGenderContextSentence(word, sense) {
+  if (!word || !sense) return { before: '', after: '', fullDe: '', vi: '' };
+  const art = sense.article || 'der';
+  const lemma = word.lemma || '';
+  const ex = String(sense.example_de || '').trim();
+  if (ex) {
+    const re = new RegExp(`\\b(${escapeRegex(art)})\\s+(${escapeRegex(lemma)})\\b`, 'i');
+    const match = ex.match(re);
+    if (match && match.index !== undefined) {
+      const before = ex.slice(0, match.index);
+      const after = ex.slice(match.index + match[1].length);
+      return { before, after, fullDe: ex, vi: sense.example_vi || '' };
+    }
+  }
+  const templates = [
+    { before: '', after: ` ${lemma} ist sehr wichtig.`, vi: `${(sense.meaning_vi || [])[0] || lemma} rất quan trọng.` },
+    { before: '', after: ` ${lemma} gefällt mir gut.`, vi: `Tôi rất thích ${(sense.meaning_vi || [])[0] || lemma}.` },
+    { before: 'Wo ist ', after: ` ${lemma}?`, vi: `${(sense.meaning_vi || [])[0] || lemma} ở đâu?` }
+  ];
+  const pick = templates[lemma.length % templates.length];
+  const fullDe = `${pick.before}${art}${pick.after}`;
+  return { before: pick.before, after: pick.after, fullDe, vi: pick.vi };
+}
 
 const UMLAUTS = ['ä', 'ö', 'ü', 'ß'];
 
@@ -90,6 +118,8 @@ export default function StudySession({
   const [fillMode, setFillMode] = useState('type'); // 'type' | 'choose'
   const [aiNote, setAiNote] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [customGenderCtx, setCustomGenderCtx] = useState(null);
+  const [genderAiBusy, setGenderAiBusy] = useState(false);
   const [pluralMode, setPluralMode] = useState('choose'); // 'choose' | 'type'
   const [stats, setStats] = useState({ correct: 0, wrong: 0, streak: 0 });
   const cardStartRef = useRef(Date.now());
@@ -211,6 +241,8 @@ export default function StudySession({
     setSelectedAux('');
     setAiNote('');
     setAiBusy(false);
+    setCustomGenderCtx(null);
+    setGenderAiBusy(false);
     cardStartRef.current = Date.now();
   };
 
@@ -435,51 +467,119 @@ export default function StudySession({
           </div>
         )}
 
-        {/* 3. LEARN GENDER */}
-        {effectiveMode === 'gender' && (
-          <div className="card" style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 14, color: 'var(--text-muted)', fontWeight: 700, marginBottom: 8 }}>
-              Chọn giống của danh từ
-            </div>
-            <h2 className="lemma-xl">{currentWord.lemma}</h2>
-            {hasMultiGender && (
-              <div className="badge-info" style={{ marginTop: 8 }}>
-                Gợi ý nghĩa: {(currentSense.meaning_vi || [])[0]}
-              </div>
-            )}
-            <div style={{ marginTop: 10 }}>
-              <TtsButton text={currentWord.lemma} label="Nghe" />
-            </div>
+        {/* 3. LEARN GENDER (Fill article in short sentence) */}
+        {effectiveMode === 'gender' && (() => {
+          const ctx = customGenderCtx || buildGenderContextSentence(currentWord, currentSense);
+          const aiReady = isAiConfigured(state.settings);
+          const handleGenerateAiSentence = async () => {
+            if (!aiReady || genderAiBusy) return;
+            setGenderAiBusy(true);
+            try {
+              const res = await callAiJson({
+                settings: state.settings,
+                prompt: `Write ONE short, natural A1 German sentence using "${currentSense.article} ${currentWord.lemma}" (meaning: "${(currentSense.meaning_vi || [])[0] || ''}") in nominative or simple accusative/dative so the exact words "${currentSense.article} ${currentWord.lemma}" appear in the sentence.
+Return ONLY JSON: {"de": "...", "vi": "Vietnamese translation"}`
+              });
+              if (res?.de) {
+                const parsed = buildGenderContextSentence(currentWord, {
+                  ...currentSense,
+                  example_de: res.de,
+                  example_vi: res.vi || ''
+                });
+                setCustomGenderCtx(parsed);
+              }
+            } catch {
+              // ignore AI sentence error
+            } finally {
+              setGenderAiBusy(false);
+            }
+          };
 
-            <div className="choices-grid-3">
-              {['der', 'die', 'das'].map((art) => {
-                const isTarget = currentSense.article === art;
-                const isPicked = selectedChoice === art;
-                let extra = '';
-                if (answered && isTarget) extra = '✓ ';
-                if (answered && isPicked && !isTarget) extra = '✕ ';
-                return (
+          return (
+            <div className="card" style={{ textAlign: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 800 }}>
+                  Điền giống vào câu ngắn
+                </span>
+                {aiReady && !answered && (
                   <button
-                    key={art}
                     type="button"
-                    disabled={answered}
-                    className={`btn-3d btn-${art}`}
+                    className="btn-3d btn-secondary btn-sm"
+                    disabled={genderAiBusy}
+                    onClick={handleGenerateAiSentence}
+                  >
+                    {genderAiBusy ? 'Đang tạo...' : '✨ AI đổi câu'}
+                  </button>
+                )}
+              </div>
+
+              <div style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.45, margin: '8px 0 6px' }}>
+                <span>{ctx.before}</span>
+                {!answered ? (
+                  <span
                     style={{
-                      opacity: answered && !isTarget && !isPicked ? 0.35 : 1,
-                      outline: answered && isTarget ? '3px solid #ffffff' : 'none'
-                    }}
-                    onClick={() => {
-                      setSelectedChoice(art);
-                      recordOutcome(isTarget ? 3 : 1, isTarget);
+                      display: 'inline-block',
+                      padding: '2px 12px',
+                      margin: '0 2px',
+                      borderRadius: 10,
+                      border: '2px dashed var(--accent)',
+                      background: 'var(--accent-soft)',
+                      color: 'var(--accent)'
                     }}
                   >
-                    {extra}{art}
-                  </button>
-                );
-              })}
+                    ___
+                  </span>
+                ) : (
+                  <span className={`gender-pill ${getGenderClass(currentSense.article)}`} style={{ fontSize: 18, padding: '2px 12px' }}>
+                    {currentSense.article}
+                  </span>
+                )}
+                <span>{ctx.after}</span>
+              </div>
+
+              {(ctx.vi || hasMultiGender) && (
+                <div style={{ fontSize: 14, color: 'var(--text-muted)', fontWeight: 700, marginBottom: 10 }}>
+                  {ctx.vi || `Gợi ý nghĩa: ${(currentSense.meaning_vi || [])[0]}`}
+                </div>
+              )}
+
+              <div style={{ marginTop: 8 }}>
+                <TtsButton
+                  text={answered ? ctx.fullDe : currentWord.lemma}
+                  label={answered ? 'Nghe cả câu' : 'Nghe từ'}
+                />
+              </div>
+
+              <div className="choices-grid-3">
+                {['der', 'die', 'das'].map((art) => {
+                  const isTarget = currentSense.article === art;
+                  const isPicked = selectedChoice === art;
+                  let extra = '';
+                  if (answered && isTarget) extra = '✓ ';
+                  if (answered && isPicked && !isTarget) extra = '✕ ';
+                  return (
+                    <button
+                      key={art}
+                      type="button"
+                      disabled={answered}
+                      className={`btn-3d btn-${art}`}
+                      style={{
+                        opacity: answered && !isTarget && !isPicked ? 0.35 : 1,
+                        outline: answered && isTarget ? '3px solid #ffffff' : 'none'
+                      }}
+                      onClick={() => {
+                        setSelectedChoice(art);
+                        recordOutcome(isTarget ? 3 : 1, isTarget);
+                      }}
+                    >
+                      {extra}{art}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* 4. TYPE THE WORD */}
         {effectiveMode === 'typing' && (

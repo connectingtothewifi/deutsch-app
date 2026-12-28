@@ -36,7 +36,7 @@ import { EVERYDAY_NEW_WORD_BANK, getValidFacetsForSense } from './data/seedData.
 const STUDY_MODES = [
   { id: 'flashcards', name: 'Thẻ ghi nhớ', desc: 'Lật thẻ 3D, tự đánh giá 4 mức độ nhớ', color: 'var(--mode-flashcards)', Icon: IconFlash },
   { id: 'meaning', name: 'Học nghĩa', desc: 'Chọn nghĩa tiếng Việt đúng kèm câu ví dụ', color: 'var(--mode-meaning)', Icon: IconMeaning },
-  { id: 'gender', name: 'Học giống', desc: 'Luyện der / die / das kèm quy tắc đuôi từ', color: 'var(--mode-gender)', Icon: IconGender },
+  { id: 'gender', name: 'Học giống theo câu', desc: 'Điền der / die / das vào câu ngắn để nhớ lâu hơn', color: 'var(--mode-gender)', Icon: IconGender },
   { id: 'typing', name: 'Gõ từ', desc: 'Nhìn nghĩa tiếng Việt, gõ từ tiếng Đức', color: 'var(--mode-typing)', Icon: IconKeyboard },
   { id: 'fill', name: 'Điền câu', desc: 'Điền từ còn thiếu vào câu ví dụ A1', color: 'var(--mode-fill)', Icon: IconFill },
   { id: 'plural', name: 'Số nhiều', desc: 'Chọn hoặc gõ dạng số nhiều của danh từ', color: 'var(--mode-plural)', Icon: IconPlural },
