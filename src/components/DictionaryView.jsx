@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DICTIONARY_TOPICS, OFFLINE_DICTIONARY } from '../data/offlineDictionary.js';
 import TtsButton from './TtsButton.jsx';
 import AnalysisCard, { getGenderClass, getGenderTextClass } from './AnalysisCard.jsx';
 import { analyzeRawWordList } from '../lib/analyzer.js';
 import { isAiConfigured } from '../lib/ai.js';
 
-const PAGE_SIZE = 40;
+const PAGE_SIZE = 80;
 const AI_CACHE_KEY = 'wortschatz_dict_ai_cache_v1';
 const LEVEL_OPTIONS = ['Tất cả', 'A1', 'A2', 'B1', 'B2', 'C1'];
 
@@ -48,6 +48,7 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
   const [analyzingWord, setAnalyzingWord] = useState('');
   const [aiResult, setAiResult] = useState(null);
   const [statusMsg, setStatusMsg] = useState('');
+  const sentinelRef = useRef(null);
 
   useEffect(() => {
     if (cached50k) return;
@@ -131,8 +132,8 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allEntries.filter((entry) => {
-      if (topic !== 'Tất cả' && entry.topic !== topic) return false;
+    const matches = allEntries.filter((entry) => {
+      if (!q && topic !== 'Tất cả' && entry.topic !== topic) return false;
       if (levelFilter !== 'Tất cả' && entry.level !== levelFilter) return false;
       if (!q) return true;
       return (
@@ -141,9 +142,35 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
         (entry.topic || '').toLowerCase().includes(q)
       );
     });
+    if (!q) return matches;
+    // Exact & prefix matches always appear first!
+    return matches.sort((a, b) => {
+      const la = a.cleanLemma.toLowerCase();
+      const lb = b.cleanLemma.toLowerCase();
+      const sa = la === q ? 0 : la.startsWith(q) ? 1 : 2;
+      const sb = lb === q ? 0 : lb.startsWith(q) ? 1 : 2;
+      if (sa !== sb) return sa - sb;
+      return (a.rank || 0) - (b.rank || 0);
+    });
   }, [allEntries, query, topic, levelFilter]);
 
   const shown = filtered.slice(0, visibleCount);
+
+  // Automatic infinite scroll across all 50,000 words — no button click needed
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleCount >= filtered.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((c) => Math.min(filtered.length, c + PAGE_SIZE));
+        }
+      },
+      { rootMargin: '300px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleCount, filtered.length]);
 
   const handleAnalyzeWord = async (rawWord) => {
     const word = String(rawWord || '').trim();
@@ -381,14 +408,9 @@ export default function DictionaryView({ state, onAddWordEntry, onSaveImportedIt
           </div>
 
           {filtered.length > visibleCount && (
-            <button
-              type="button"
-              className="btn-3d btn-secondary btn-full"
-              style={{ marginTop: 14 }}
-              onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-            >
-              Tải thêm ({(filtered.length - visibleCount).toLocaleString('vi-VN')} từ còn lại)
-            </button>
+            <div ref={sentinelRef} style={{ textAlign: 'center', padding: '16px 0', color: 'var(--text-muted)', fontSize: 13, fontWeight: 700 }}>
+              Đang cuộn hiển thị {shown.length.toLocaleString('vi-VN')} / {filtered.length.toLocaleString('vi-VN')} từ...
+            </div>
           )}
         </>
       )}
