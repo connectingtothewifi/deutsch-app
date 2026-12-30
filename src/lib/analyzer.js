@@ -345,49 +345,65 @@ export async function generateDailyWordsAI({ existingLemmas = [], settings = {},
   if (!isAiConfigured(settings)) {
     throw new Error(aiSetupMessage());
   }
-  const excluded = existingLemmas.slice(0, 180).join(', ');
-  const prompt = `Generate exactly ${count} useful everyday German A1/A2 vocabulary words for a Vietnamese learner.
+  const existingSet = new Set(existingLemmas.map((x) => x.toLowerCase()));
+  const collected = [];
+
+  while (collected.length < count) {
+    const chunkSize = Math.min(10, count - collected.length);
+    const excluded = [
+      ...existingLemmas.slice(0, 140),
+      ...collected.map((c) => c.lemma)
+    ].join(', ');
+
+    const prompt = `Generate exactly ${chunkSize} useful everyday German A1/A2 vocabulary words for a Vietnamese learner.
 Do NOT include any of these already-known words: ${excluded || '(none)'}.
 Mix nouns (real gender and plural), verbs (real Perfekt), adjectives and adverbs. No duplicates.
+Omit empty fields to keep JSON compact.
 Return JSON: {"words":[{
   "lemma": "capitalized if noun, NO article",
   "pos": "noun|verb|adj|adv",
   "level": "A1|A2",
   "ipa": "/.../",
   "stress": "syllables with ˈ",
-  "article": "der|die|das or empty",
-  "plural": "plural without article or empty",
-  "plural_only": false,
-  "singular_only": false,
+  "article": "der|die|das (nouns only)",
+  "plural": "plural without article (nouns only)",
   "meaning_vi": ["nghĩa tiếng Việt"],
   "example_de": "câu tiếng Đức đúng",
   "example_target": "đúng dạng trong câu",
   "example_vi": "dịch tiếng Việt",
-  "praesens_er": "",
-  "praeteritum": "",
-  "partizip2": "",
-  "aux": "haben|sein or empty",
+  "praesens_er": "(verbs only)",
+  "praeteritum": "(verbs only)",
+  "partizip2": "(verbs only)",
+  "aux": "haben|sein (verbs only)",
   "separable": false,
-  "example_perfekt_de": "",
-  "example_perfekt_vi": "",
-  "mnemonic": "mẹo nhớ tiếng Việt",
-  "usage_note": "1 câu cách dùng",
-  "gender_reason": "",
-  "common_mistake": ""
+  "example_perfekt_de": "(verbs only)",
+  "example_perfekt_vi": "(verbs only)",
+  "mnemonic": "mẹo nhớ ngắn tiếng Việt"
 }]}`;
 
-  const data = await callAiJson({
-    settings,
-    prompt,
-    systemPrompt: ANALYSIS_SYSTEM,
-    purpose: 'analysis',
-    temperature: 0.4
-  });
-  const arr = Array.isArray(data) ? data : (data?.words || data?.items || []);
-  const existingSet = new Set(existingLemmas.map((x) => x.toLowerCase()));
-  return arr
-    .filter((w) => w && w.lemma && !existingSet.has(String(w.lemma).toLowerCase()))
-    .map((w) => ({
+    const data = await callAiJson({
+      settings,
+      prompt,
+      systemPrompt: ANALYSIS_SYSTEM,
+      purpose: 'general',
+      temperature: 0.4
+    });
+    const arr = Array.isArray(data) ? data : (data?.words || data?.items || []);
+    if (!arr.length) break;
+
+    let addedInChunk = 0;
+    for (const w of arr) {
+      if (!w || !w.lemma) continue;
+      const clean = stripArticle(w.lemma).lemma;
+      if (!clean || existingSet.has(clean.toLowerCase())) continue;
+      existingSet.add(clean.toLowerCase());
+      collected.push(w);
+      addedInChunk++;
+    }
+    if (addedInChunk === 0) break;
+  }
+
+  return collected.slice(0, count).map((w) => ({
       lemma: w.pos === 'noun' ? capitalize(stripArticle(w.lemma).lemma) : stripArticle(w.lemma).lemma,
       pos: ['noun', 'verb', 'adj', 'adv', 'other'].includes(w.pos) ? w.pos : 'other',
       ipa: w.ipa || '',
