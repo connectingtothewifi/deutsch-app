@@ -7,9 +7,17 @@
  */
 
 const MODEL_CACHE_KEY = 'wortschatz_gemini_model_cache_v1';
+const GROQ_CACHE_KEY = 'wortschatz_groq_model_cache_v1';
 let discoveredGeminiModel = (() => {
   try {
     return localStorage.getItem(MODEL_CACHE_KEY) || '';
+  } catch {
+    return '';
+  }
+})();
+let discoveredGroqModel = (() => {
+  try {
+    return localStorage.getItem(GROQ_CACHE_KEY) || '';
   } catch {
     return '';
   }
@@ -45,7 +53,10 @@ export function getEffectiveAiConfig(settings = {}, { purpose = 'general' } = {}
       general: discoveredGeminiModel || 'gemini-3.8-flash',
       analysis: discoveredGeminiModel || 'gemini-3.8-flash'
     },
-    groq: { general: 'llama-3.3-70b-versatile', analysis: 'llama-3.3-70b-versatile' },
+    groq: {
+      general: discoveredGroqModel || 'llama-3.1-8b-instant',
+      analysis: discoveredGroqModel || 'llama-3.3-70b-versatile'
+    },
     grok: { general: 'grok-3', analysis: 'grok-4' },
     openai: { general: 'gpt-4o-mini', analysis: 'gpt-4o' }
   };
@@ -55,9 +66,12 @@ export function getEffectiveAiConfig(settings = {}, { purpose = 'general' } = {}
     ? (settings.ai_analysis_model || settings.ai_model || preset.analysis)
     : (settings.ai_model || preset.general);
 
-  // Skip known-broken old model if we already discovered a working Gemini model
+  // Skip known-broken old model if we already discovered a working model
   if (provider === 'gemini' && discoveredGeminiModel && model === 'gemini-2.5-pro') {
     model = discoveredGeminiModel;
+  }
+  if (provider === 'groq' && discoveredGroqModel && model === 'llama-3.3-70b-versatile') {
+    model = discoveredGroqModel;
   }
 
   const defaultBaseUrl = provider === 'grok'
@@ -185,15 +199,53 @@ export async function callAiJson({
     if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
     messages.push({ role: 'user', content: prompt });
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: cfg.model,
-        messages,
-        temperature
-      })
-    });
+    const callOpenAiOnce = (modelId) =>
+      fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ model: modelId, messages, temperature })
+      });
+
+    let res = await callOpenAiOnce(cfg.model);
+
+    // Auto-discover available chat models if configured model returns 404
+    if (res.status === 404) {
+      try {
+        const modelsRes = await fetch(`${cfg.baseUrl}/models`, { headers });
+        if (modelsRes.ok) {
+          const mData = await modelsRes.json();
+          const ids = (Array.isArray(mData?.data) ? mData.data : [])
+            .map((m) => m.id)
+            .filter((id) =>
+              id &&
+              !id.includes('whisper') &&
+              !id.includes('guard') &&
+              !id.includes('tts') &&
+              !id.includes('embed') &&
+              !id.includes('playai')
+            );
+          ids.sort((a, b) => {
+            const score = (s) => (s.includes('70b') || s.includes('120b') ? 3 : s.includes('32b') || s.includes('llama') ? 2 : 1);
+            return score(b) - score(a);
+          });
+          for (const candidate of ids) {
+            if (candidate === cfg.model) continue;
+            const retryRes = await callOpenAiOnce(candidate);
+            if (retryRes.ok) {
+              if (cfg.provider === 'groq') {
+                discoveredGroqModel = candidate;
+                try { localStorage.setItem(GROQ_CACHE_KEY, candidate); } catch {}
+              }
+              res = retryRes;
+              break;
+            }
+          }
+        }
+      } catch {
+        // ignore discovery error
+      }
+    }
+
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       throw new Error(`AI API lỗi (${res.status}): ${errText.slice(0, 180)}`);
