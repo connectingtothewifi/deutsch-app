@@ -108,6 +108,75 @@ function extractJsonText(raw) {
   return trimmed;
 }
 
+/**
+ * Robust JSON parser for LLM output:
+ * 1. Direct JSON.parse
+ * 2. Trim trailing text after last } or ]
+ * 3. Salvage complete objects if a JSON array was truncated mid-output
+ */
+function parseAiJsonRobust(raw) {
+  const cleaned = extractJsonText(raw);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Try trimming after last closing bracket/brace
+    const lastArr = cleaned.lastIndexOf(']');
+    const lastObj = cleaned.lastIndexOf('}');
+    const cutAt = Math.max(lastArr, lastObj);
+    if (cutAt > 0) {
+      try {
+        return JSON.parse(cleaned.slice(0, cutAt + 1));
+      } catch {
+        // continue to salvage
+      }
+    }
+
+    // Salvage complete {...} items inside a truncated JSON array (top-level [ or inside {"words":[...})
+    const arrStart = cleaned.indexOf('[');
+    if (arrStart !== -1) {
+      const slice = cleaned.slice(arrStart);
+      const salvaged = [];
+      let depth = 0;
+      let inStr = false;
+      let escape = false;
+      let objStart = -1;
+      for (let i = 0; i < slice.length; i++) {
+        const ch = slice[i];
+        if (escape) {
+          escape = false;
+          continue;
+        }
+        if (ch === '\\' && inStr) {
+          escape = true;
+          continue;
+        }
+        if (ch === '"') {
+          inStr = !inStr;
+          continue;
+        }
+        if (inStr) continue;
+        if (ch === '{') {
+          if (depth === 0) objStart = i;
+          depth++;
+        } else if (ch === '}') {
+          depth--;
+          if (depth === 0 && objStart !== -1) {
+            try {
+              salvaged.push(JSON.parse(slice.slice(objStart, i + 1)));
+            } catch {
+              // skip malformed item
+            }
+            objStart = -1;
+          }
+        }
+      }
+      if (salvaged.length > 0) return salvaged;
+    }
+
+    throw new Error('AI trả về JSON chưa hoàn chỉnh. Hãy thử lại.');
+  }
+}
+
 async function discoverAvailableGeminiModels(apiKey) {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
@@ -144,7 +213,8 @@ async function callGeminiOnce(apiKey, modelName, fullPrompt, temperature) {
       contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
       generationConfig: {
         responseMimeType: 'application/json',
-        temperature
+        temperature,
+        maxOutputTokens: 8192
       }
     })
   });
@@ -188,7 +258,7 @@ export async function callAiJson({
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     if (!text) throw new Error('Gemini không trả về nội dung.');
-    return JSON.parse(extractJsonText(text));
+    return parseAiJsonRobust(text);
   }
 
   if (cfg.provider === 'grok' || cfg.provider === 'groq' || cfg.provider === 'openai') {
@@ -203,7 +273,7 @@ export async function callAiJson({
       fetch(endpoint, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ model: modelId, messages, temperature })
+        body: JSON.stringify({ model: modelId, messages, temperature, max_tokens: 4096 })
       });
 
     let res = await callOpenAiOnce(cfg.model);
@@ -253,7 +323,7 @@ export async function callAiJson({
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content || '';
     if (!text) throw new Error('AI không trả về nội dung.');
-    return JSON.parse(extractJsonText(text));
+    return parseAiJsonRobust(text);
   }
 
   throw new Error('Nhà cung cấp AI không hợp lệ.');
