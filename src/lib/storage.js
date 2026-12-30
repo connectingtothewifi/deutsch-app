@@ -5,6 +5,7 @@ const DB_VERSION = 1;
 const STORE_NAME = 'app_state';
 const STATE_KEY = 'main';
 const FALLBACK_KEY = 'wortschatz_backup_v1';
+const SETTINGS_MIRROR_KEY = 'wortschatz_settings_v1';
 
 let memoryCache = null;
 
@@ -63,12 +64,23 @@ function normalizeState(raw) {
   };
 }
 
+function loadMirroredSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_MIRROR_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadAppState() {
   if (memoryCache) return memoryCache;
+  const mirrored = loadMirroredSettings();
   try {
     const stored = await idbGet();
     if (stored) {
       memoryCache = normalizeState(stored);
+      if (mirrored) memoryCache.settings = { ...memoryCache.settings, ...mirrored };
       return memoryCache;
     }
   } catch {
@@ -79,6 +91,7 @@ export async function loadAppState() {
     const ls = localStorage.getItem(FALLBACK_KEY);
     if (ls) {
       memoryCache = normalizeState(JSON.parse(ls));
+      if (mirrored) memoryCache.settings = { ...memoryCache.settings, ...mirrored };
       return memoryCache;
     }
   } catch {
@@ -86,6 +99,7 @@ export async function loadAppState() {
   }
 
   memoryCache = createSeedDataset();
+  if (mirrored) memoryCache.settings = { ...memoryCache.settings, ...mirrored };
   saveAppState(memoryCache);
   return memoryCache;
 }
@@ -93,6 +107,11 @@ export async function loadAppState() {
 let saveTimer = null;
 export function saveAppState(state) {
   memoryCache = state;
+  try {
+    localStorage.setItem(SETTINGS_MIRROR_KEY, JSON.stringify(state.settings || {}));
+  } catch {
+    // ignore
+  }
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
