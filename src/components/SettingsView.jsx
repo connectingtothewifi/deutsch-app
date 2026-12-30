@@ -269,6 +269,7 @@ export default function SettingsView({
             const p = e.target.value;
             const presets = {
               gemini: { ai_model: 'gemini-3.8-flash', ai_analysis_model: 'gemini-3.8-flash', ai_base_url: '' },
+              groq: { ai_model: 'llama-3.3-70b-versatile', ai_analysis_model: 'llama-3.3-70b-versatile', ai_base_url: 'https://api.groq.com/openai/v1' },
               grok: { ai_model: 'grok-3', ai_analysis_model: 'grok-4', ai_base_url: 'https://api.x.ai/v1' },
               openai: { ai_model: 'gpt-4o-mini', ai_analysis_model: 'gpt-4o', ai_base_url: s.ai_base_url || 'https://api.openai.com/v1' },
               none: { ai_model: '', ai_analysis_model: '', ai_base_url: '' }
@@ -279,8 +280,9 @@ export default function SettingsView({
         >
           <option value="none">Chưa bật AI</option>
           <option value="gemini">Google Gemini</option>
+          <option value="groq">Groq (Llama 3.3 70B — siêu nhanh &lt; 0.5s, miễn phí)</option>
           <option value="grok">xAI Grok</option>
-          <option value="openai">OpenAI / Groq / OpenRouter / Ollama</option>
+          <option value="openai">OpenAI / OpenRouter / Ollama</option>
         </select>
 
         {s.ai_provider === 'gemini' && (
@@ -312,6 +314,27 @@ export default function SettingsView({
               <option value="gemini-3.8-flash">gemini-3.8-flash (tự động dự phòng nếu 404)</option>
               <option value="gemini-2.5-flash">gemini-2.5-flash</option>
               <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+            </select>
+          </div>
+        )}
+
+        {s.ai_provider === 'groq' && (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <input
+              className="text-input"
+              type="password"
+              style={{ minHeight: 44, fontSize: 14 }}
+              placeholder="Dán Groq API key (gsk_...) lấy miễn phí ở console.groq.com..."
+              value={s.ai_api_key || ''}
+              onChange={(e) => onUpdateSettings({ ai_api_key: e.target.value })}
+            />
+            <select
+              className="session-select"
+              value={s.ai_model || 'llama-3.3-70b-versatile'}
+              onChange={(e) => onUpdateSettings({ ai_model: e.target.value, ai_analysis_model: e.target.value })}
+            >
+              <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (mạnh &amp; siêu nhanh)</option>
+              <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (tốc độ tối đa)</option>
             </select>
           </div>
         )}

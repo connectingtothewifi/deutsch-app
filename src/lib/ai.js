@@ -6,7 +6,14 @@
  *   - OpenAI-compatible APIs (OpenAI, Groq, OpenRouter, or local Ollama)
  */
 
-let discoveredGeminiModel = '';
+const MODEL_CACHE_KEY = 'wortschatz_gemini_model_cache_v1';
+let discoveredGeminiModel = (() => {
+  try {
+    return localStorage.getItem(MODEL_CACHE_KEY) || '';
+  } catch {
+    return '';
+  }
+})();
 
 export function getEffectiveAiConfig(settings = {}, { purpose = 'general' } = {}) {
   const envGeminiKey = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GEMINI_API_KEY) || '';
@@ -38,16 +45,26 @@ export function getEffectiveAiConfig(settings = {}, { purpose = 'general' } = {}
       general: discoveredGeminiModel || 'gemini-3.8-flash',
       analysis: discoveredGeminiModel || 'gemini-3.8-flash'
     },
+    groq: { general: 'llama-3.3-70b-versatile', analysis: 'llama-3.3-70b-versatile' },
     grok: { general: 'grok-3', analysis: 'grok-4' },
     openai: { general: 'gpt-4o-mini', analysis: 'gpt-4o' }
   };
 
   const preset = defaultModels[provider] || { general: '', analysis: '' };
-  const model = purpose === 'analysis'
+  let model = purpose === 'analysis'
     ? (settings.ai_analysis_model || settings.ai_model || preset.analysis)
     : (settings.ai_model || preset.general);
 
-  const defaultBaseUrl = provider === 'grok' ? 'https://api.x.ai/v1' : 'https://api.openai.com/v1';
+  // Skip known-broken old model if we already discovered a working Gemini model
+  if (provider === 'gemini' && discoveredGeminiModel && model === 'gemini-2.5-pro') {
+    model = discoveredGeminiModel;
+  }
+
+  const defaultBaseUrl = provider === 'grok'
+    ? 'https://api.x.ai/v1'
+    : provider === 'groq'
+      ? 'https://api.groq.com/openai/v1'
+      : 'https://api.openai.com/v1';
   const baseUrl = (settings.ai_base_url || defaultBaseUrl).replace(/\/+$/, '');
 
   return { provider, apiKey, model, baseUrl };
@@ -56,7 +73,7 @@ export function getEffectiveAiConfig(settings = {}, { purpose = 'general' } = {}
 export function isAiConfigured(settings = {}) {
   const cfg = getEffectiveAiConfig(settings);
   if (cfg.provider === 'none') return false;
-  if (cfg.provider === 'gemini' || cfg.provider === 'grok') return Boolean(cfg.apiKey);
+  if (cfg.provider === 'gemini' || cfg.provider === 'grok' || cfg.provider === 'groq') return Boolean(cfg.apiKey);
   if (cfg.provider === 'openai') {
     if (cfg.baseUrl.includes('localhost') || cfg.baseUrl.includes('127.0.0.1')) return true;
     return Boolean(cfg.apiKey);
@@ -143,6 +160,7 @@ export async function callAiJson({
         const retryRes = await callGeminiOnce(cfg.apiKey, candidate, fullPrompt, temperature);
         if (retryRes.ok) {
           discoveredGeminiModel = candidate;
+          try { localStorage.setItem(MODEL_CACHE_KEY, candidate); } catch {}
           res = retryRes;
           break;
         }
@@ -159,7 +177,7 @@ export async function callAiJson({
     return JSON.parse(extractJsonText(text));
   }
 
-  if (cfg.provider === 'grok' || cfg.provider === 'openai') {
+  if (cfg.provider === 'grok' || cfg.provider === 'groq' || cfg.provider === 'openai') {
     const endpoint = `${cfg.baseUrl}/chat/completions`;
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
